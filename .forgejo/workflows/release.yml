@@ -1,0 +1,119 @@
+name: release
+
+# When a release PR (release-pr.yml) is merged into main: tag v<version from .forgejo/scripts/version.sh get> at the
+# release commit, create the Forgejo release with its git-cliff notes, and attach the install archive
+# (godot_mcp.tar.gz with its .sha256: the addons/godot_mcp folder, which the README tells users to extract).
+# There is no image, so nothing is scanned or signed, and no SBOM: nothing third-party ships in the addon.
+#
+# Every step can be re-run: the release creates the tag (at the release commit); an existing tag must already point
+# there, the release is created only if missing, and an archive already attached is left alone.
+#
+# The automatic token creates the tag and the release and attaches the files. The checkouts keep no credentials;
+# the token reaches only the steps that use it (git through scripts/with-git-token.sh).
+on:
+  push:
+    branches: [main]
+
+jobs:
+  release:
+    runs-on: docker
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0  # git-cliff needs the whole history and the tags
+          persist-credentials: false
+      - uses: https://github.com/jdx/mise-action@v5.6.0
+        with:
+          version: 2026.12.6
+          install_args: node git-cliff
+      - name: Tag and publish the release
+        id: release
+        env:
+          GIT_TOKEN: ${{ github.token }}
+          TOKEN: ${{ github.token }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # HEAD after a squash or fast-forward merge, HEAD's second parent after a merge commit.
+          subject=$(git log -1 --format=%s HEAD^2 2>/dev/null || git log -1 --format=%s HEAD)
+          case "$subject" in "chore(release): v"*) ;; *) echo "Not a release commit."; exit 0 ;; esac
+
+          gitx=.forgejo/scripts/with-git-token.sh
+          tag="v$(.forgejo/scripts/version.sh get)"
+          sha=$(git rev-parse HEAD)
+
+          api=.forgejo/scripts/api.sh
+          # The tag the remote has, as a commit ("" if none). An annotated tag lists
+          # its commit on the second, peeled line.
+          remote_tag() { $gitx git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" | awk 'END { print $1 }'; }
+
+          # A tag that already exists must be the release commit's: never build or
+          # promote under someone else's tag.
+          remote=$(remote_tag)
+          if [ -n "$remote" ] && [ "$remote" != "$sha" ]; then
+            echo "Tag $tag already points at $remote, not at the release commit $sha." >&2
+            exit 1
+          fi
+
+          # The release creates the tag. Pushing the tag first races Forgejo's own tag
+          # processing: it inserts a tag-only release row asynchronously, and a POST
+          # /releases landing within a second hit the unique key (repo, tag) with a 500
+          # (apps/factory-pilot, run 15). With target_commitish = the release commit,
+          # one call creates both, and the tag exists before anything else sees it.
+          status=0
+          $api GET "/releases/tags/$tag" > /dev/null || status=$?  # tag-only rows are hidden: 404
+          case "$status" in
+            0) echo "Release $tag already exists." ;;
+            44)
+              export TAG="$tag" SHA="$sha" NOTES="$RUNNER_TEMP/notes.md"
+              if [ -n "$remote" ]; then
+                $gitx git fetch --quiet --force origin "refs/tags/$tag:refs/tags/$tag"
+                git cliff --latest --strip all > "$NOTES"
+              else
+                git cliff --unreleased --tag "$tag" --strip all > "$NOTES"
+              fi
+              payload=$(node -p 'JSON.stringify({tag_name: process.env.TAG, target_commitish: process.env.SHA, name: process.env.TAG, body: require("fs").readFileSync(process.env.NOTES, "utf8")})')
+              # Defense in depth: retry a refusal a few times, checking first whether an
+              # attempt did create the release. A 500 naming UQE_release_n means the tag
+              # row already exists, and the next POST converts it.
+              for attempt in 1 2 3; do
+                status=0
+                $api POST /releases "$payload" > /dev/null || status=$?
+                [ "$status" -eq 0 ] && break
+                [ "$attempt" -lt 3 ] || exit "$status"
+                sleep $((attempt * 5))
+                existing=0
+                $api GET "/releases/tags/$tag" > /dev/null || existing=$?
+                [ "$existing" -eq 0 ] && break
+              done
+              echo "Released $tag"
+              ;;
+            *) exit "$status" ;;
+          esac
+
+          # Whatever happened above, the tag must now be there, at the release commit.
+          remote=$(remote_tag)
+          if [ "$remote" != "$sha" ]; then
+            echo "Tag $tag is at ${remote:-nothing}, not at the release commit $sha." >&2
+            exit 1
+          fi
+          # Build from the tag as the remote has it.
+          $gitx git fetch --quiet --force origin "refs/tags/$tag:refs/tags/$tag"
+          git checkout --quiet --detach "refs/tags/$tag"
+          [ "$(git rev-parse HEAD)" = "$sha" ]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # The addon folder as an install archive, with its checksum, attached to the release. The working tree is the
+      # tagged release commit (checked out above). A re-run keeps what the release already has.
+      - name: Attach the install archive
+        if: steps.release.outputs.tag != ''
+        env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          .forgejo/scripts/release-assets.sh build "$RUNNER_TEMP/assets"
+          .forgejo/scripts/release-assets.sh upload "$TAG" "$RUNNER_TEMP/assets"

@@ -24,18 +24,20 @@ godot-mcp is a Godot 4.7 editor addon. It runs an MCP server inside the editor, 
 From your Godot project's root, run:
 
 ```sh
-curl -fsSL https://github.com/voidrot/godot-mcp/archive/HEAD.tar.gz \
-  | tar -xz --strip-components=1 --wildcards '*/addons/godot_mcp/*'
+curl -fsSL https://git.voidrot.dev/rackrot/godot-mcp/releases/latest/download/godot_mcp.tar.gz | tar -xz
 ```
 
-This downloads the latest version from the default branch and writes it into `addons/godot_mcp/`. Files with the same names are overwritten.
+This downloads the latest release and writes it into `addons/godot_mcp/`. Files with the same names are overwritten. It works with GNU tar and macOS's bsdtar alike.
 
-GNU tar (Linux) needs `--wildcards`. macOS's bsdtar rejects that flag, so on macOS leave it out:
+To install a specific version, or to check the download first, use the release's own URL and its checksum file:
 
 ```sh
-curl -fsSL https://github.com/voidrot/godot-mcp/archive/HEAD.tar.gz \
-  | tar -xz --strip-components=1 '*/addons/godot_mcp/*'
+curl -fsSLO https://git.voidrot.dev/rackrot/godot-mcp/releases/download/vX.Y.Z/godot_mcp.tar.gz
+curl -fsSL https://git.voidrot.dev/rackrot/godot-mcp/releases/download/vX.Y.Z/godot_mcp.tar.gz.sha256 | sha256sum -c -
+tar -xzf godot_mcp.tar.gz
 ```
+
+On macOS, use `shasum -a 256 -c -` in place of `sha256sum -c -`.
 
 Then enable the plugin: Project > Project Settings > Plugins, and turn on **Godot MCP**. On first load the addon picks the first free port from 6550 to 6649 on 127.0.0.1 and saves it as `godot_mcp/server/port` in `project.godot`. It reuses that port from then on. Each time the plugin loads, it:
 
@@ -157,11 +159,16 @@ The script tools refuse to write or validate files under `addons/godot_mcp/` (`P
 ## Development
 
 ```sh
+mise install    # bun, node and the CI tools at the versions in mise.toml
 bun install
 bun run check
 ```
 
-`check` runs Biome, the TypeScript check, and the tests. The editor tests start a real `godot-mono --headless --editor` with the addon enabled. Set `GODOT_BIN` to use another binary. The Bun stdio server in `src/` is an earlier version kept as a test and conformance harness. Plans and design decisions are in `docs/plans/`.
+`check` runs Biome, the TypeScript check, and the tests. The editor tests start a real `godot-mono --headless --editor` with the addon enabled, and need Godot 4.7 (mono), the .NET 8 SDK and GNU `timeout`. Set `GODOT_BIN` to use another binary. `bun test tests/unit` needs none of them. The Bun stdio server in `src/` is an earlier version kept as a test and conformance harness. Plans and design decisions are in `docs/plans/`.
+
+### Releases
+
+Versions come from Conventional Commits through [git-cliff](https://git-cliff.org) (`cliff.toml`). Every push to `main` opens or updates a release PR, `chore(release): vX.Y.Z`, that sets the version in `addons/godot_mcp/plugin.cfg` and `package.json` and writes `CHANGELOG.md`. Merging it (squash, keep the title) tags `vX.Y.Z`, creates the Forgejo release and attaches `godot_mcp.tar.gz` (the `addons/godot_mcp` folder) and its `.sha256`. CI (`.forgejo/workflows/ci.yml`) runs Biome, `tsc`, the tests, gitleaks, a Trivy scan of `bun.lock` and SonarQube.
 
 ## License
 

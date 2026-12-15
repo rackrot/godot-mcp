@@ -9,6 +9,11 @@ import {
 import { repo, waitFor } from "../helpers.ts";
 import { type Editor, removeProjects, startEditor } from "./harness.ts";
 
+// The version in plugin.cfg, which the release PR rewrites.
+const addonVersion = /^version="([^"]+)"$/m.exec(
+  readFileSync(join(repo, "addons", "godot_mcp", "plugin.cfg"), "utf8"),
+)?.[1];
+
 // The SDK client against the real editor, in its default (legacy) mode and in `auto` mode (plan D25).
 
 let editor: Editor;
@@ -75,7 +80,7 @@ describe("SDK client conformance", () => {
         expect(result.structuredContent).toMatchObject({
           name: "GD Fixture",
           godotVersion: expect.stringMatching(/^4\.7\./),
-          addonVersion: "0.1.0",
+          addonVersion,
           mainScene: "res://main.tscn",
           features: ["4.7", "Forward Plus"],
           autoloads: { GameState: "*res://game_state.gd" },

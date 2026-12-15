@@ -1,0 +1,107 @@
+name: release-pr
+
+# On every push to main, open or update the release PR (branch release/next):
+# CHANGELOG.md and the version file(s) (.forgejo/scripts/version.sh), computed by git-cliff from the
+# conventional commits since the last v* tag. A person approves and merges it;
+# release.yml then tags and publishes the release.
+#
+# Needs the repo secret RELEASE_TOKEN: a Forgejo access token (scope
+# write:repository) of a user with write access. The automatic token can push
+# but cannot open PRs (Forgejo 17 answers 404 "Can't read pulls or can't read
+# UnitTypeCode"), and its pushes would not start CI on the release PR.
+# The token reaches only the last step; the checkout does not keep it. The steps
+# before it run repo tooling (mise, git-cliff, version.sh, which must run no
+# lifecycle hooks), and the helper scripts the last step uses are copied before
+# any of that.
+on:
+  push:
+    branches: [main]
+
+# One run at a time, so two pushes in quick succession don't race on release/next.
+concurrency:
+  group: release-pr
+
+jobs:
+  release-pr:
+    runs-on: docker
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0  # git-cliff needs the whole history and the tags
+          persist-credentials: false
+      - name: Keep pristine copies of the helper scripts
+        run: cp -R .forgejo/scripts "$RUNNER_TEMP/forgejo-scripts"
+      - uses: https://github.com/jdx/mise-action@v5.6.0
+        with:
+          version: 2026.12.6
+          install_args: node git-cliff
+      - name: Build the release commit
+        id: prepare
+        run: |
+          set -euo pipefail
+          # The release commit itself: HEAD after a squash or fast-forward merge,
+          # HEAD's second parent after a merge commit. release.yml handles it.
+          subject=$(git log -1 --format=%s HEAD^2 2>/dev/null || git log -1 --format=%s HEAD)
+          case "$subject" in "chore(release): v"*) echo "Release commit, nothing to do."; exit 0 ;; esac
+
+          notes="$RUNNER_TEMP/notes.md"
+          git cliff --unreleased --bump --strip all > "$notes"
+          if ! grep -q '^- ' "$notes"; then echo "No releasable commits since the last tag."; exit 0; fi
+          version=$(git cliff --bumped-version)
+          version=${version#v}
+
+          git config user.name "Forgejo Actions"
+          git config user.email "actions@noreply.localhost"
+          git switch -C release/next
+          git cliff --bump -o CHANGELOG.md
+          .forgejo/scripts/version.sh set "$version"
+          git add CHANGELOG.md $(.forgejo/scripts/version.sh files)
+          git commit -m "chore(release): v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Push release/next and open or update the PR
+        if: steps.prepare.outputs.version != ''
+        env:
+          GIT_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          VERSION: ${{ steps.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          : "${TOKEN:?set the repo secret RELEASE_TOKEN}"
+          scripts="$RUNNER_TEMP/forgejo-scripts"
+          gitx="$scripts/with-git-token.sh"
+
+          # A run for an older push must not overwrite release/next after a newer one.
+          current=$($gitx git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$current" != "$GITHUB_SHA" ]; then
+            echo "main has moved past $GITHUB_SHA; the run for the newer push does this."
+            exit 0
+          fi
+          # What release/next is now (empty: it doesn't exist). The push only
+          # replaces exactly this, so it can't clobber a branch someone else moved.
+          lease=$($gitx git ls-remote origin refs/heads/release/next | cut -f1)
+          $gitx git push --force-with-lease="release/next:$lease" origin release/next
+
+          export TITLE="chore(release): v$VERSION" NOTES="$RUNNER_TEMP/notes.md"
+          payload=$(node -p 'JSON.stringify({title: process.env.TITLE, body: require("fs").readFileSync(process.env.NOTES, "utf8"), head: "release/next", base: "main"})')
+          api="$scripts/api.sh"
+          # The open release PR, if there is one. Not GET /pulls/main/release/next: once an earlier release PR from
+          # release/next has been merged, that answers with the old merged one, so the open PR was never found and the
+          # POST below failed with 409 "pull request already exists" (SF-241). Page through the open PRs instead, until
+          # the one from release/next (of this repository) into main is found or a page is empty.
+          number=""
+          for page in $(seq 1 20); do
+            found=$($api GET "/pulls?state=open&page=$page&limit=50" | node -p 'const a = JSON.parse(require("fs").readFileSync(0, "utf8")); const p = a.find((p) => p.head.ref === "release/next" && p.base.ref === "main" && p.head.repo && p.head.repo.full_name === p.base.repo.full_name); p ? p.number : a.length ? "+" : "-"')
+            case "$found" in
+              +) ;;
+              -) break ;;
+              *) number=$found; break ;;
+            esac
+          done
+          if [ -n "$number" ]; then
+            $api PATCH "/pulls/$number" "$payload" > /dev/null
+            echo "Updated release PR #$number: $TITLE"
+          else
+            $api POST /pulls "$payload" > /dev/null
+            echo "Opened release PR: $TITLE"
+          fi

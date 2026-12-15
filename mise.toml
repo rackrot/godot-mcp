@@ -1,0 +1,22 @@
+# Tools and versions for this repo. Run `mise install` once, then the bun commands.
+# Renovate updates these pins (its mise manager). CI installs from this file too (mise-action).
+# The editor tests also need Godot 4.7 (mono), .NET 8 and GNU `timeout`; CI installs those in ci.yml.
+# node is for the CI scripts in .forgejo/.
+[tools]
+bun = "1.4.3"
+node = "26.15.0"
+gitleaks = "8.30.1"
+"aqua:pre-commit/pre-commit" = "4.7.0"
+git-cliff = "2.14.2"
+# Reads the coverage report and waits for the quality gate; .forgejo/scripts/sonar-scan.sh installs it.
+"aqua:SonarSource/sonar-scanner-cli" = "8.5.0.16571"
+# Known vulnerabilities in bun.lock: the CI script installs it with mise when it runs.
+"aqua:aquasecurity/trivy" = "0.77.0"
+
+# The lock (mise.lock, made by `mise lock`) pins every tool to a checksum. The agents' toolchain image is built from it
+# and CI fails when it disagrees with this file (.forgejo/scripts/check-mise-lock.sh). Renovate bumps a tool here and in
+# the lock together. linux-x64 is what CI and the agents run on; on another platform mise adds that platform to the lock
+# the first time you install.
+[settings]
+lockfile = true
+lockfile_platforms = ["linux-x64"]

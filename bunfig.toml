@@ -1,0 +1,4 @@
+# `bun test` writes coverage/lcov.info, the report SonarQube reads (sonar-project.properties).
+[test]
+coverage = true
+coverageReporter = ["lcov"]

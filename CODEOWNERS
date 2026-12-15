@@ -1,0 +1,4 @@
+# Forgejo requests a review from the owner of every file a pull request changes. CI and release changes (workflows,
+# the release scripts) are the owner's call; so is this file.
+/CODEOWNERS @buck
+/.forgejo/ @buck

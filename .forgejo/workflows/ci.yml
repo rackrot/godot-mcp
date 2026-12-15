@@ -1,13 +1,13 @@
-name: CI
+name: ci
 
+# Checks on every pull request to main, and on every push to main so main stays verified and SonarQube gets
+# its main-branch analysis. The required status is `ci / check (pull_request)`.
 on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
   workflow_dispatch:
-
-permissions:
-  contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -22,19 +22,31 @@ env:
 
 jobs:
   check:
-    name: Lint, typecheck and test
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0  # Gitleaks scans the whole history
           persist-credentials: false
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      # Tools from mise.toml, so CI and local use the same versions.
+      - uses: https://github.com/jdx/mise-action@v5.6.0
         with:
-          bun-version: 1.4.3
+          version: 2026.12.6
+          install_args: bun node gitleaks
+
+      # The agents' toolchains are built from mise.lock; fail when it does not match mise.toml.
+      - run: .forgejo/scripts/check-mise-lock.sh
 
       - run: bun install --frozen-lockfile
+
+      - name: Scan for secrets
+        run: gitleaks git --redact --no-banner
+
+      # Known vulnerabilities in bun.lock. CRITICAL with a fix fails; HIGH is printed.
+      - name: Trivy dependency scan
+        run: .forgejo/scripts/trivy-fs.sh
 
       # Guarantees an 8.0 runtime for the net8.0 fixtures (FixtureLib and FixtureGame).
       # `dotnet build` uses the newest SDK installed, which may be newer than 8.0.
@@ -80,4 +92,13 @@ jobs:
           bun --version
           timeout --version | head -1
 
+      # Biome, tsc and the tests; bunfig.toml makes the tests write coverage/lcov.info for SonarQube.
       - run: bun run check
+
+      # Last, so the quality gate decides ci / check. It skips unless the repository has the variable SONAR_PROJECT_KEY.
+      - name: SonarQube scan
+        run: .forgejo/scripts/sonar-scan.sh
+        env:
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
