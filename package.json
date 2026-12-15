@@ -1,6 +1,6 @@
 {
   "name": "godot-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Godot 4.7 editor addon that serves the editor as an MCP server (the Bun server in src/ is a dev and conformance harness).",
   "license": "MIT",
