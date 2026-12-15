@@ -24,10 +24,11 @@ godot-mcp is a Godot 4.7 editor addon. It runs an MCP server inside the editor, 
 From your Godot project's root, run:
 
 ```sh
-curl -fsSL https://git.voidrot.dev/rackrot/godot-mcp/releases/latest/download/godot_mcp.tar.gz | tar -xz
+tag=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://git.voidrot.dev/rackrot/godot-mcp/releases/latest)
+curl -fsSL "https://git.voidrot.dev/rackrot/godot-mcp/releases/download/${tag##*/}/godot_mcp.tar.gz" | tar -xz
 ```
 
-This downloads the latest release and writes it into `addons/godot_mcp/`. Files with the same names are overwritten. It works with GNU tar and macOS's bsdtar alike.
+The first line follows the redirect of the latest release's page to find its tag; the second downloads that release and writes it into `addons/godot_mcp/`. Files with the same names are overwritten. It works with GNU tar and macOS's bsdtar alike. (This Forgejo does not serve `/releases/latest/download/<file>`, so the tag is looked up first.)
 
 To install a specific version, or to check the download first, use the release's own URL and its checksum file:
 
