@@ -20,6 +20,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Runs queue in push order instead of the newer push cancelling an unfinished release run (Forgejo does that unless
+# cancel-in-progress is explicitly false): a release commit followed by any push to main would lose its release (SF-257).
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: docker
