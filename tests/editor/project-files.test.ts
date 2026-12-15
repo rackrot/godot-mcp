@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { waitFor } from "../helpers.ts";
+import { isRoot, waitFor } from "../helpers.ts";
 import {
   callTool,
   type Editor,
@@ -68,7 +68,8 @@ describe("save_scene", () => {
     expect(await saved(path)).toContain("Unsaved");
   });
 
-  test("a read-only directory gives SAVE_FAILED", async () => {
+  // As root chmod cannot make the write fail (the CI container runs as root).
+  test.skipIf(isRoot)("a read-only directory gives SAVE_FAILED", async () => {
     await ok("create_scene", {
       path: "res://locked/in.tscn",
       rootType: "Node",
@@ -347,7 +348,7 @@ describe("set_project_setting", () => {
     expect(text).not.toContain("log-file");
   });
 
-  test("a failed write restores the setting", async () => {
+  test.skipIf(isRoot)("a failed write restores the setting", async () => {
     const name = "display/window/size/viewport_height";
     const before = (await ok("get_project_settings", { prefix: name }))
       .settings[name].value;

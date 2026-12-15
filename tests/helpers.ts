@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { cp, mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,20 +29,34 @@ export async function connect(
       command: process.execPath,
       args: [join(repo, "src", "server.ts")],
       cwd: repo,
-      env,
+      // The SDK passes the server only the variables named here (plus a short default list), so the root warning
+      // switch has to be set here to reach the engine. Godot warns when it runs as root, as in the CI container.
+      env: { GODOT_SILENCE_ROOT_WARNING: "1", ...env },
     }),
   );
   return client;
 }
 
+// A zombie still answers kill(pid, 0). In a container whose PID 1 does not reap orphans (the CI job), a killed
+// grandchild stays a zombie for good, so read the state from /proc where there is one.
 export function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
-    return true;
   } catch {
     return false;
   }
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    // "pid (comm) S ...": comm may hold spaces and parentheses, so the state follows the last ")".
+    return stat.charAt(stat.lastIndexOf(")") + 2) !== "Z";
+  } catch {
+    // No /proc (macOS), or the process went away since kill: kill's answer stands, and waitFor asks again.
+    return true;
+  }
 }
+
+// As root, chmod cannot make a write fail, so tests that rely on a read-only path prove nothing.
+export const isRoot = process.getuid?.() === 0;
 
 export async function waitFor<T>(
   probe: () => Promise<T | undefined> | T | undefined,

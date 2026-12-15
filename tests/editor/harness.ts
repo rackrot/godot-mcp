@@ -1,6 +1,8 @@
 import { expect } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { appendFile, cp, readFile, rm } from "node:fs/promises";
 import { connect, createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyFixture, repo, waitFor } from "../helpers.ts";
 
@@ -37,11 +39,39 @@ export async function freePort(): Promise<number> {
 const projects: string[] = [];
 const running = new Set<Launched>();
 
+function godotMinor(): string {
+  const out = Bun.spawnSync([godotBin(), "--version"]).stdout.toString();
+  const match = /^(\d+\.\d+)/.exec(out);
+  if (match === null)
+    throw new Error(`cannot read the Godot version from "${out.trim()}"`);
+  return match[1] as string;
+}
+
+// A fresh editor config starts in offline mode, and install_asset refuses to download then. Every editor gets
+// this config directory with network_mode = 1 (Online), so the suite does not depend on the developer's own
+// editor settings. The file name carries the editor's major.minor version, read from `godot --version`.
+let configHome: string | undefined;
+function editorConfigHome(): string {
+  if (configHome === undefined) {
+    configHome = mkdtempSync(join(tmpdir(), "godot-mcp-config-"));
+    mkdirSync(join(configHome, "godot"));
+    writeFileSync(
+      join(configHome, "godot", `editor_settings-${godotMinor()}.tres`),
+      '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nnetwork/connection/network_mode = 1\n',
+    );
+  }
+  return configHome;
+}
+
 // Every test file calls this from afterAll (bun test shares this module across files, so a hook
 // registered here would run only once). It stops any editor a failed test left running, so it cannot
 // write into a directory being removed, then deletes the projects prepareProject made.
 export async function removeProjects(): Promise<void> {
   await Promise.all([...running].map((launched) => launched.stop()));
+  if (configHome !== undefined) {
+    await rm(configHome, { recursive: true, force: true });
+    configHome = undefined;
+  }
   await Promise.all(
     projects.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
   );
@@ -106,7 +136,12 @@ export function launch(dir: string, env?: Record<string, string>): Launched {
       stdout: "pipe",
       stderr: "pipe",
       detached: true,
-      env: { ...process.env, ...env },
+      env: {
+        ...process.env,
+        GODOT_SILENCE_ROOT_WARNING: "1",
+        XDG_CONFIG_HOME: editorConfigHome(),
+        ...env,
+      },
     },
   );
   let output = "";
