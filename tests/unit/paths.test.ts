@@ -84,6 +84,13 @@ describe("resolveResPath", () => {
     ).toBe("INVALID_RES_PATH");
   });
 
+  test("rejects a backslash traversal", async () => {
+    const root = await resolveProjectDir(project);
+    expect(
+      await codeOf(resolveResPath(root, "res://..\\outside\\secret.gd")),
+    ).toBe("INVALID_RES_PATH");
+  });
+
   test("rejects an absolute path", async () => {
     const root = await resolveProjectDir(project);
     expect(
