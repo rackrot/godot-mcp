@@ -33,7 +33,7 @@ jobs:
       # Tools from mise.toml, so CI and local use the same versions.
       - uses: https://github.com/jdx/mise-action@v5.6.0
         with:
-          version: 2026.12.6
+          version: 2026.12.7
           install_args: bun node gitleaks
 
       # The agents' toolchains are built from mise.lock; fail when it does not match mise.toml.
