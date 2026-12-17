@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
 
       # Tools from mise.toml, so CI and local use the same versions.
-      - uses: https://github.com/jdx/mise-action@v5.6.0
+      - uses: https://github.com/jdx/mise-action@v5.6.1
         with:
           version: 2026.12.7
           install_args: bun node gitleaks
