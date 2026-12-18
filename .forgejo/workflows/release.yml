@@ -41,7 +41,7 @@ jobs:
         run: cp -R .forgejo/scripts "$RUNNER_TEMP/forgejo-scripts"
       - uses: https://github.com/jdx/mise-action@v5.6.1
         with:
-          version: 2026.12.8
+          version: 2026.12.9
           install_args: node git-cliff
       # Three steps, so the token that may create a protected tag (RELEASE_TOKEN) only reaches the one that
       # needs it: repo code (version.sh, git-cliff and its config) runs in the first and third with the automatic

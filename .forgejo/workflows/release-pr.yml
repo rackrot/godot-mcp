@@ -33,7 +33,7 @@ jobs:
         run: cp -R .forgejo/scripts "$RUNNER_TEMP/forgejo-scripts"
       - uses: https://github.com/jdx/mise-action@v5.6.1
         with:
-          version: 2026.12.8
+          version: 2026.12.9
           install_args: node git-cliff
       - name: Build the release commit
         id: prepare
