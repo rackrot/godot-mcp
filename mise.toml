@@ -12,6 +12,8 @@ git-cliff = "2.14.2"
 "aqua:SonarSource/sonar-scanner-cli" = "8.5.0.16571"
 # Known vulnerabilities in bun.lock: the CI script installs it with mise when it runs.
 "aqua:aquasecurity/trivy" = "0.77.0"
+# The sbom workflow installs it: the SBOM of the source tree (bun.lock) that Dependency-Track holds as version main.
+"aqua:anchore/syft" = "1.57.2"
 
 # The lock (mise.lock, made by `mise lock`) pins every tool to a checksum. The agents' toolchain image is built from it
 # and CI fails when it disagrees with this file (.forgejo/scripts/check-mise-lock.sh). Renovate bumps a tool here and in

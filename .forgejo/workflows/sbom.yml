@@ -1,0 +1,58 @@
+# SF-300: keeps a Dependency-Track version "main" for the repository, so the factory's findings poller sees what main
+# depends on between releases. On every push to main, Syft writes a CycloneDX SBOM of the source tree (the runtime
+# packages in bun.lock: @modelcontextprotocol/server and its dependencies, zod) and dt-upload.sh replaces the BOM of
+# project rackrot/godot-mcp, version main, which is not marked latest. release.yml uploads nothing: there is no
+# release version in Dependency-Track, since nothing third-party ships in the addon archive.
+#
+# Needs the repository variable DEPENDENCY_TRACK_URL and the secret DEPENDENCY_TRACK_API_KEY, as the other rackrot
+# repositories have. dt-upload.sh never fails the job: without them it skips with a notice, and an outage or a
+# rejected BOM only prints a warning.
+name: sbom
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Uploading the same version replaces its BOM, so only the newest push matters.
+concurrency:
+  group: sbom-main
+  cancel-in-progress: true
+
+# Forgejo ignores `permissions:`; kept as documentation of intent.
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sbom:
+    runs-on: docker
+    timeout-minutes: 10
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Syft's version comes from mise.toml; the empty token keeps mise-action from sending this forge's token to
+      # api.github.com.
+      - uses: https://github.com/jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          version: 2026.12.8
+          github_token: ""
+          install_args: aqua:anchore/syft
+      - name: Write the SBOM of the source tree
+        run: |
+          set -euo pipefail
+          sbom="$RUNNER_TEMP/sbom.json"
+          SYFT_CHECK_FOR_APP_UPDATE=false syft dir:. --source-name rackrot/godot-mcp --source-version main \
+            -o "cyclonedx-json=$sbom"
+          [ -s "$sbom" ] || { echo "::error::Syft wrote no SBOM"; exit 1; }
+          echo "SBOM written: $(wc -c < "$sbom") bytes."
+      - name: Upload the SBOM to Dependency-Track
+        continue-on-error: true
+        env:
+          DEPENDENCY_TRACK_URL: ${{ vars.DEPENDENCY_TRACK_URL }}
+          DEPENDENCY_TRACK_API_KEY: ${{ secrets.DEPENDENCY_TRACK_API_KEY }}
+        run: .forgejo/scripts/dt-upload.sh "$RUNNER_TEMP/sbom.json" rackrot/godot-mcp main false

@@ -11,6 +11,17 @@ specifiers = ["8.5.0.16571"]
 checksum = "sha256:62a200079f5ed38682e59ce5fb507f75b7a3c8dd672cfaf647be15a2406422cd"
 url = "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-8.5.0.16571-linux-x64.zip"
 
+[[tools."aqua:anchore/syft"]]
+version = "1.57.2"
+backend = "aqua:anchore/syft"
+specifiers = ["1.57.2"]
+
+[tools."aqua:anchore/syft"."platforms.linux-x64"]
+checksum = "sha256:ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b"
+url = "https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/syft/releases/assets/756262255"
+provenance = "cosign"
+
 [[tools."aqua:aquasecurity/trivy"]]
 version = "0.77.0"
 backend = "aqua:aquasecurity/trivy"
