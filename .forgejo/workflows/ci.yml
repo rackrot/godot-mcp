@@ -95,10 +95,14 @@ jobs:
       # Biome, tsc and the tests; bunfig.toml makes the tests write coverage/lcov.info for SonarQube.
       - run: bun run check
 
-      # Last, so the quality gate decides ci / check. It skips unless the repository has the variable SONAR_PROJECT_KEY.
+      # Last, so the quality gate decides ci / check. It skips unless the repository has the variable SONAR_PROJECT_KEY. The
+      # host must always have a value: with a token and no host the action sends the token to SonarQube Cloud. The server's
+      # community branch plugin tells a pull request from a branch by GITHUB_REF, so no arguments for that here.
       - name: SonarQube scan
-        run: .forgejo/scripts/sonar-scan.sh
+        if: vars.SONAR_PROJECT_KEY != ''
+        uses: https://github.com/SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        with:
+          args: -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }} -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300
         env:
-          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
-          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL || 'https://sonarqube.homelab.monster' }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

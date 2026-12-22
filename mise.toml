@@ -8,8 +8,6 @@ node = "26.15.0"
 gitleaks = "8.30.1"
 "aqua:pre-commit/pre-commit" = "4.7.0"
 git-cliff = "2.14.2"
-# Reads the coverage report and waits for the quality gate; .forgejo/scripts/sonar-scan.sh installs it.
-"aqua:SonarSource/sonar-scanner-cli" = "8.5.0.16571"
 # Known vulnerabilities in bun.lock: the CI script installs it with mise when it runs.
 "aqua:aquasecurity/trivy" = "0.77.0"
 # The sbom workflow installs it: the SBOM of the source tree (bun.lock) that Dependency-Track holds as version main.
