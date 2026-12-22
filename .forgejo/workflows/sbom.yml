@@ -1,12 +1,12 @@
 # SF-300: keeps a Dependency-Track version "main" for the repository, so the factory's findings poller sees what main
 # depends on between releases. On every push to main, Syft writes a CycloneDX SBOM of the source tree (the runtime
-# packages in bun.lock: @modelcontextprotocol/server and its dependencies, zod) and dt-upload.sh replaces the BOM of
-# project rackrot/godot-mcp, version main, which is not marked latest. release.yml uploads nothing: there is no
+# packages in bun.lock: @modelcontextprotocol/server and its dependencies, zod) and actions/oci's dt-upload replaces the
+# BOM of project rackrot/godot-mcp, version main, which is not marked latest. release.yml uploads nothing: there is no
 # release version in Dependency-Track, since nothing third-party ships in the addon archive.
 #
 # Needs the repository variable DEPENDENCY_TRACK_URL and the secret DEPENDENCY_TRACK_API_KEY, as the other rackrot
-# repositories have. dt-upload.sh never fails the job: without them it skips with a notice, and an outage or a
-# rejected BOM only prints a warning.
+# repositories have. The upload never fails the job: without them it skips with a notice, and an outage or a rejected BOM
+# only prints a warning.
 name: sbom
 
 on:
@@ -52,7 +52,12 @@ jobs:
           echo "SBOM written: $(wc -c < "$sbom") bytes."
       - name: Upload the SBOM to Dependency-Track
         continue-on-error: true
+        uses: https://git.voidrot.dev/actions/oci/dt-upload@c1eed3d59bc9464d46ec3f0c6bd48eb27d0c54cc # v0.2.0
+        with:
+          url: ${{ vars.DEPENDENCY_TRACK_URL }}
+          sbom-path: ${{ runner.temp }}/sbom.json
+          project-name: rackrot/godot-mcp
+          project-version: main
+          latest: "false"
         env:
-          DEPENDENCY_TRACK_URL: ${{ vars.DEPENDENCY_TRACK_URL }}
           DEPENDENCY_TRACK_API_KEY: ${{ secrets.DEPENDENCY_TRACK_API_KEY }}
-        run: .forgejo/scripts/dt-upload.sh "$RUNNER_TEMP/sbom.json" rackrot/godot-mcp main false
