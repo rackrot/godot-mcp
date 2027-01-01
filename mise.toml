@@ -13,6 +13,12 @@ git-cliff = "2.14.2"
 # The sbom workflow installs it: the SBOM of the source tree (bun.lock) that Dependency-Track holds as version main.
 "aqua:anchore/syft" = "1.58.0"
 
+# Static analysis (SF-384): the warn-only opengrep workflow (.forgejo/workflows/opengrep.yml) installs this pin, with its checksum from
+# mise.lock. opengrep 2.x names its Linux asset `opengrep_linux_x86`; the aqua registry only knows the 1.x name, hence the github backend.
+[tools."github:opengrep/opengrep"]
+version = "2.2.0"
+asset_pattern = "opengrep_linux_x86"
+
 # The lock (mise.lock, made by `mise lock`) pins every tool to a checksum. The agents' toolchain image is built from it
 # and CI fails when it disagrees with this file (.forgejo/scripts/check-mise-lock.sh). Renovate bumps a tool here and in
 # the lock together. linux-x64 is what CI and the agents run on; on another platform mise adds that platform to the lock
