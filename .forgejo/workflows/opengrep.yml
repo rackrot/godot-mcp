@@ -1,0 +1,12 @@
+name: opengrep
+
+# Warn-only static analysis (opengrep + the semgrep-rules pack, SF-384, part of SF-370). The reusable workflow lives in
+# software-factory/ci-workflows; the pin is a tag, never main. It needs opengrep pinned in the repo's mise.toml (and mise.lock):
+# without that it only warns that the scan could not run.
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  opengrep:
+    uses: software-factory/ci-workflows/.forgejo/workflows/opengrep.yml@v0.6.0
